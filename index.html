@@ -90,6 +90,9 @@ body.nocursor,body.nocursor canvas{cursor:none}
     <h2>Self-drawing</h2>
     <div class="seg" id="autoSeg"></div>
 
+    <h2>Haptics</h2>
+    <div class="seg" id="hapSeg"></div>
+
     <h2>Resolution &amp; quality</h2>
     <div class="row"><label for="renderScale">Screen resolution</label><output id="o_renderScale"></output><input type="range" id="renderScale" min="0.25" max="1" step="0.05"></div>
     <div class="row" style="margin-bottom:2px"><label>Colour (dye) resolution</label><output id="o_dyeInfo"></output></div>
@@ -122,7 +125,7 @@ const P = {
   palette:0, curl:30, velDiss:0.2, dyeDiss:0.8, fade:0.012, radius:0.25, force:6000,
   intensity:0.6, contrast:1.4, cutoff:0.03, saturation:1.0, brightness:1.0, glow:0,
   buoy:0, sym:1, mirror:false, color:'random', auto:'off', sparks:false, tintHue:200,
-  renderScale:1, dyeRes:1024, simRes:128, iters:24, paused:false
+  renderScale:1, dyeRes:1024, simRes:128, iters:24, paused:false, haptics:1
 };
 const MODES = {
   'Classic':    {palette:0,curl:30,velDiss:0.2,dyeDiss:0.8,fade:0.012,radius:0.25,force:6000,intensity:0.6,contrast:1.4,cutoff:0.03,saturation:1.0,brightness:1.0,glow:0,buoy:0,sym:1,mirror:false,color:'random',auto:'off',sparks:false},
@@ -366,11 +369,41 @@ function splat(x, y, dx, dy, color, radius) {
   }
 }
 function burst(n) {
+  buzz([14,40,10,50,7,60,4], true);
   n = n || 5 + Math.floor(Math.random()*6);
   for (let i=0;i<n;i++) {
     const c = pickColor(i).map(v => v*1.5);
     splat(Math.random(), Math.random(), 1000*(Math.random()-0.5), 1000*(Math.random()-0.5), c, Math.max(P.radius, 0.08)*1.3);
   }
+}
+
+/* ---------- haptics ----------
+   The web only has navigator.vibrate (on/off timings, no strength control).
+   Very short pulses feel like crisp ticks on a good linear motor, so strength is
+   faked by pulse length and texture by how often the pulses come. */
+const canBuzz = typeof navigator.vibrate === 'function';
+let lastBuzz = 0;
+function buzz(pattern, force) {
+  if (!canBuzz || !P.haptics) return;
+  const now = performance.now();
+  if (!force && now - lastBuzz < 18) return;
+  lastBuzz = now;
+  const k = P.haptics;
+  const scaled = Array.isArray(pattern) ? pattern.map((v,i) => i%2 ? v : Math.max(1, Math.round(v*k))) : Math.max(1, Math.round(pattern*k));
+  try { navigator.vibrate(scaled); } catch {}
+}
+let hapAcc = 0;
+function dragHaptics(speed) {           /* speed: px per frame */
+  if (!canBuzz || !P.haptics || speed < 1.5) return;
+  hapAcc += speed;
+  let step = P.sparks ? 22 : P.palette === 1 ? 26 : 34;            /* distance between ticks */
+  if (hapAcc < step) return;
+  hapAcc = 0;
+  let len = Math.min(16, 3 + speed*0.18);
+  if (P.palette === 1) len *= 0.6 + Math.random()*0.9;             /* fire crackle */
+  if (P.sparks) len = 2 + Math.random()*5;                          /* sharp sparkle ticks */
+  if (P.palette === 2) len = Math.min(len, 6);                      /* ink: soft and sparse */
+  buzz(len);
 }
 
 /* ---------- pointers ---------- */
@@ -379,6 +412,7 @@ let lpTimer = null, lpStart = null;
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture?.(e.pointerId);
   const r = canvas.getBoundingClientRect();
+  buzz(9, true);
   pointers.set(e.pointerId, {x:e.clientX-r.left, y:e.clientY-r.top, px:e.clientX-r.left, py:e.clientY-r.top, moved:false, down:true, color:pickColor(), fresh:true});
   if (uiHidden) { lpStart = {x:e.clientX, y:e.clientY}; clearTimeout(lpTimer); lpTimer = setTimeout(() => { showUI(); lpStart = null; }, 750); }
   if (panelOpen() && !uiHidden) togglePanel(false);
@@ -401,6 +435,7 @@ function applyPointers() {
     if (!p.moved) continue;
     p.moved = false;
     const ddx = p.x - p.px, ddy = p.y - p.py, dist = Math.hypot(ddx, ddy);
+    dragHaptics(dist * (window.devicePixelRatio || 1) / 2.5);
     const steps = Math.max(1, Math.min(10, Math.ceil(dist / 10)));
     const fx = ddx / minD * P.force / steps * 1.0, fy = -ddy / minD * P.force / steps;
     const col = P.color === 'cycle' ? pickColor() : (P.color === 'aurora' && Math.random()<0.05 ? (p.color = pickColor()) : p.color);
@@ -531,6 +566,7 @@ $('aBurst').onclick = () => burst();
 $('aClear').onclick = clearAll;
 $('aPause').onclick = () => { P.paused = !P.paused; $('aPause').textContent = P.paused ? 'Resume' : 'Pause'; };
 function clearAll() {
+  buzz([30,25,18,25,10,25,5,25,2], true);
   const u = PR.clear.use(); gl.uniform1f(u.value, 0);
   for (const d of [dye, vel, pressure]) { gl.uniform1i(u.uT, d.read.attach(0)); blit(d.write); d.swap(); }
 }
@@ -584,6 +620,8 @@ function addSeg(id, items, key, cb) { const h = $(id); seg(h, items, key, cb); s
 addSeg('symSeg', [[1,'Off'],[2,'2'],[3,'3'],[4,'4'],[6,'6'],[8,'8']], 'sym');
 addSeg('mirSeg', [[false,'No mirror'],[true,'Mirror']], 'mirror');
 addSeg('autoSeg', [['off','Off'],['wander','Wander'],['aurora','Aurora']], 'auto', wake);
+addSeg('hapSeg', [[0,'Off'],[0.6,'Light'],[1,'Normal'],[1.6,'Strong']], 'haptics', () => buzz(10, true));
+if (!canBuzz) document.getElementById('hapSeg').insertAdjacentHTML('afterend', '<p class="hint" style="margin-top:0">This browser has no vibration support (iPhone and Firefox don’t).</p>');
 addSeg('dyeSeg', [[512,'512'],[1024,'1K'],[2048,'2K'],[0,'Native']], 'dyeRes', initFBOs);
 addSeg('simSeg', [[64,'64'],[128,'128'],[256,'256'],[512,'512']], 'simRes', initFBOs);
 
@@ -610,7 +648,7 @@ function setMode(name, quiet) {
   Object.values(sliderRefs).forEach(f => f());
   segs.forEach(([h,k]) => refreshSeg(h,k));
   wake();
-  if (!quiet) { if (dye) burst(4); if (!panelOpen()) toast(name, 900); }
+  if (!quiet) { if (dye) burst(4); buzz([6,60,6,60,12], true); if (!panelOpen()) toast(name, 900); }
 }
 
 let wakeLock = null;
@@ -639,7 +677,7 @@ rs.value = P.renderScale; rs.oninput();
 it.value = P.iters; it.oninput();
 setMode('Classic', true);
 sizeCanvas(); initFBOs();
-burst(8);
+{ const h = P.haptics; P.haptics = 0; burst(8); P.haptics = h; }
 pokeCursor();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 })();
