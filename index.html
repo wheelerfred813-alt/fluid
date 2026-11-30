@@ -376,7 +376,7 @@ function splat(x, y, dx, dy, color, radius) {
   }
 }
 function burst(n) {
-  if (P.hapEvents) buzz([14,40,10,50,7,60,4], true);
+  hEvent('burst');
   n = n || 5 + Math.floor(Math.random()*6);
   for (let i=0;i<n;i++) {
     const c = pickColor(i).map(v => v*1.5);
@@ -401,6 +401,7 @@ function buzz(pattern, force) {
 }
 let hapAcc = 0, lastRumble = 0;
 function dragHaptics(speed) {           /* speed: px per frame */
+  if (NH) return nativeDrag(speed);
   if (!canBuzz || !P.haptics || speed < 1.5) return;
   const flavour = P.palette === 1 ? 'fire' : P.sparks ? 'sparks' : P.palette === 2 ? 'ink' : '';
   if (P.hapStyle === 'rumble') {
@@ -425,13 +426,67 @@ function dragHaptics(speed) {           /* speed: px per frame */
   buzz(len);
 }
 
+/* ---------- native Android haptics (Fluid app) ----------
+   Inside the Android app, window.AndroidHaptics talks to Android's real haptics:
+   envelope swells (Android 16), primitives (click/tick/thud/...), with true strength. */
+const NH = window.AndroidHaptics || null;
+let NHinfo = {};
+try { if (NH) NHinfo = JSON.parse(NH.info()); } catch {}
+const cl = v => Math.max(0.02, Math.min(1, v));
+const flavourOf = () => P.palette === 1 ? 'fire' : P.sparks ? 'sparks' : P.palette === 2 ? 'ink' : '';
+const SHARP = {fire:0.55, sparks:1, ink:0.08, '':0.4};
+let nAcc = 0, nLast = 0;
+function nativeDrag(speed) {
+  if (!P.haptics || speed < 1.2) return;
+  const k = P.haptics, fl = flavourOf(), now = performance.now();
+  if (P.hapStyle === 'smooth') {
+    /* overlapping envelope swells: a continuous flow whose strength follows your speed */
+    if (now - nLast < 70) return; nLast = now;
+    NH.swell(cl(speed / 40 * k), SHARP[fl] ?? 0.4, 140);
+  } else if (P.hapStyle === 'rumble') {
+    /* dense low ticks, closer together the faster you go */
+    if (now - nLast < 80) return; nLast = now;
+    const s = cl((0.25 + speed / 50) * k), gap = Math.round(Math.max(8, 40 - speed));
+    NH.compose(`lowtick:${s}:0,lowtick:${s}:${gap},lowtick:${s}:${gap}`);
+  } else {
+    nAcc += speed;
+    const step = P.hapSpacing * (fl === 'sparks' ? 0.6 : fl === 'ink' ? 1.5 : 1);
+    if (nAcc < step) return; nAcc = 0;
+    const s = cl((0.2 + speed * 0.025) * k);
+    if (fl === 'fire') NH.prim(Math.random() < 0.5 ? 'lowtick' : 'click', cl(s * (0.5 + Math.random())));
+    else if (fl === 'sparks') NH.prim('tick', cl(s * (0.6 + Math.random() * 0.8)));
+    else if (fl === 'ink') NH.prim('lowtick', s);
+    else NH.prim(speed > 22 ? 'click' : 'tick', s);
+  }
+}
+function hTouch() {
+  if (!P.haptics) return;
+  if (NH) { const fl = flavourOf(); NH.prim(fl === 'ink' ? 'thud' : fl === 'sparks' ? 'tick' : 'click', cl(0.6 * P.haptics)); }
+  else buzz(P.hapLen * 1.5, true);
+}
+function hRelease() { if (NH && P.haptics && P.hapTouch) NH.prim('lowtick', cl(0.35 * P.haptics)); }
+function hEvent(name) {
+  if (!P.haptics || !P.hapEvents) return;
+  const k = P.haptics;
+  if (NH) {
+    const s = v => cl(v * k).toFixed(2);
+    if (name === 'mode') NH.compose(`tick:${s(.5)}:0,tick:${s(.6)}:70,click:${s(1)}:70`);
+    else if (name === 'burst') NH.compose(`rise:${s(.7)}:0,thud:${s(1)}:20,spin:${s(.5)}:40`);
+    else if (name === 'clear') NH.compose(`fall:${s(1)}:0,lowtick:${s(.5)}:90,lowtick:${s(.25)}:90`);
+    return;
+  }
+  if (name === 'mode') buzz([6,60,6,60,12], true);
+  else if (name === 'burst') buzz([14,40,10,50,7,60,4], true);
+  else if (name === 'clear') buzz([30,25,18,25,10,25,5,25,2], true);
+}
+
 /* ---------- pointers ---------- */
 const pointers = new Map();
 let lpTimer = null, lpStart = null;
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture?.(e.pointerId);
   const r = canvas.getBoundingClientRect();
-  if (P.hapTouch) buzz(P.hapLen * 1.5, true);
+  if (P.hapTouch) hTouch();
   pointers.set(e.pointerId, {x:e.clientX-r.left, y:e.clientY-r.top, px:e.clientX-r.left, py:e.clientY-r.top, moved:false, down:true, color:pickColor(), fresh:true});
   if (uiHidden) { lpStart = {x:e.clientX, y:e.clientY}; clearTimeout(lpTimer); lpTimer = setTimeout(() => { showUI(); lpStart = null; }, 750); }
   if (panelOpen() && !uiHidden) togglePanel(false);
@@ -443,7 +498,7 @@ canvas.addEventListener('pointermove', e => {
   const r = canvas.getBoundingClientRect();
   p.x = e.clientX - r.left; p.y = e.clientY - r.top; p.moved = true;
 });
-const up = e => { pointers.delete(e.pointerId); clearTimeout(lpTimer); lpStart = null; };
+const up = e => { if (pointers.has(e.pointerId)) hRelease(); pointers.delete(e.pointerId); clearTimeout(lpTimer); lpStart = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -570,7 +625,7 @@ if (!fsSupported) $('bFull').hidden = true;
 /* Installed app: Android keeps the camera strip unless the page itself goes fullscreen,
    which needs a tap. So go fullscreen on the first touch (and again after returning). */
 const isApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
-if (isApp && fsSupported) {
+if (isApp && fsSupported && !window.AndroidHaptics) {
   const goFull = () => {
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
     try { const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl, {navigationUI:'hide'}); r && r.catch && r.catch(() => {}); } catch {}
@@ -582,6 +637,7 @@ $('bMenu').onclick = () => togglePanel();
 $('bFull').onclick = toggleFull;
 $('bHide').onclick = hideUI; $('aHide2').onclick = hideUI;
 $('aVib').onclick = () => {
+  if (NH) { NH.compose('click:1:0,click:1:150,thud:1:150'); return toast('Native haptics: ' + JSON.stringify(NHinfo), 5000); }
   if (!canBuzz) return toast('No vibration support in this browser', 3000);
   let ok; try { ok = navigator.vibrate([200, 120, 200]); } catch (e) { ok = 'error: ' + e.message; }
   toast(ok === true ? 'Vibration sent. Nothing felt? Check phone vibration settings.' : 'Browser refused vibration (' + ok + ')', 4000);
@@ -590,7 +646,7 @@ $('aBurst').onclick = () => burst();
 $('aClear').onclick = clearAll;
 $('aPause').onclick = () => { P.paused = !P.paused; $('aPause').textContent = P.paused ? 'Resume' : 'Pause'; };
 function clearAll() {
-  if (P.hapEvents) buzz([30,25,18,25,10,25,5,25,2], true);
+  hEvent('clear');
   const u = PR.clear.use(); gl.uniform1f(u.value, 0);
   for (const d of [dye, vel, pressure]) { gl.uniform1i(u.uT, d.read.attach(0)); blit(d.write); d.swap(); }
 }
@@ -644,10 +700,11 @@ function addSeg(id, items, key, cb) { const h = $(id); seg(h, items, key, cb); s
 addSeg('symSeg', [[1,'Off'],[2,'2'],[3,'3'],[4,'4'],[6,'6'],[8,'8']], 'sym');
 addSeg('mirSeg', [[false,'No mirror'],[true,'Mirror']], 'mirror');
 addSeg('autoSeg', [['off','Off'],['wander','Wander'],['aurora','Aurora']], 'auto', wake);
-const HAP_KEYS = ['haptics','hapStyle','hapSpacing','hapLen','hapTouch','hapEvents'];
+if (P.hapUsage === undefined) P.hapUsage = 'media';
+const HAP_KEYS = ['haptics','hapStyle','hapSpacing','hapLen','hapTouch','hapEvents','hapUsage'];
 try { const saved = JSON.parse(localStorage.getItem('fluid-haptics') || '{}'); for (const k of HAP_KEYS) if (k in saved) P[k] = saved[k]; } catch {}
 function saveHap() { try { localStorage.setItem('fluid-haptics', JSON.stringify(Object.fromEntries(HAP_KEYS.map(k => [k, P[k]])))); } catch {} }
-const hapPreview = () => { saveHap(); buzz(P.hapStyle === 'rumble' ? [3,8,3,8,3,8,3] : P.hapLen * 1.5, true); };
+const hapPreview = () => { saveHap(); if (NH) { if (P.hapStyle === 'smooth') NH.swell(cl(0.8 * P.haptics), 0.4, 300); else if (P.hapStyle === 'rumble') NH.compose(`lowtick:${cl(.6*P.haptics)}:0,lowtick:${cl(.6*P.haptics)}:25,lowtick:${cl(.6*P.haptics)}:25,lowtick:${cl(.6*P.haptics)}:25`); else hTouch(); return; } buzz(P.hapStyle === 'rumble' ? [3,8,3,8,3,8,3] : P.hapLen * 1.5, true); };
 addSeg('hapSeg', [[0,'Off'],[0.4,'Light'],[1,'Normal'],[1.8,'Strong'],[3,'Max']], 'haptics', hapPreview);
 addSeg('hapStyleSeg', [['ticks','Ticks'],['smooth','Smooth'],['rumble','Rumble']], 'hapStyle', hapPreview);
 addSeg('hapTouchSeg', [[true,'Tick on touch'],[false,'No touch tick']], 'hapTouch', saveHap);
@@ -657,6 +714,16 @@ buildSliders($('hapSliders'), [
   ['hapLen','Tick length',1,20,1, v=>Math.round(v)+' ms'],
 ]);
 for (const id of ['s_hapSpacing','s_hapLen']) $(id).addEventListener('change', hapPreview);
+if (NH) {
+  $('s_hapLen').closest('.row').hidden = true;   /* native haptics have real strength; pulse length is web-only */
+  const host = document.createElement('div');
+  host.innerHTML = '<div class="row" style="margin-bottom:2px"><label>Vibration channel</label></div><div class="seg" id="hapUsageSeg"></div>'
+    + `<p class="hint" style="margin-top:0">Native haptics: ${NHinfo.envelope ? 'Android 16 envelopes ✓' : 'envelopes ✗'} · ${NHinfo.primitives ? 'primitives ✓' : 'primitives ✗'} · ${NHinfo.amplitude ? 'strength control ✓' : 'strength control ✗'}</p>`;
+  $('hapEventSeg').after(host);
+  try { NH.setUsage(P.hapUsage); } catch {}
+  addSeg('hapUsageSeg', [['media','Media'],['touch','Touch'],['alarm','Alarm']], 'hapUsage', () => { NH.setUsage(P.hapUsage); hapPreview(); });
+  $('bFull').hidden = true;
+}
 if (!canBuzz) document.getElementById('hapSeg').insertAdjacentHTML('afterend', '<p class="hint" style="margin-top:0">This browser has no vibration support (iPhone and Firefox don’t).</p>');
 addSeg('dyeSeg', [[512,'512'],[1024,'1K'],[2048,'2K'],[0,'Native']], 'dyeRes', initFBOs);
 addSeg('simSeg', [[64,'64'],[128,'128'],[256,'256'],[512,'512']], 'simRes', initFBOs);
@@ -670,7 +737,7 @@ function updateStats() {
   if (!vel) return;
   $('o_dyeInfo').textContent = dye.w+'×'+dye.h;
   $('o_simInfo').textContent = vel.w+'×'+vel.h;
-  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · v5 · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
+  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · v6 · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
 }
 
 const modeHost = $('modes'); const modeNames = Object.keys(MODES);
@@ -684,7 +751,7 @@ function setMode(name, quiet) {
   Object.values(sliderRefs).forEach(f => f());
   segs.forEach(([h,k]) => refreshSeg(h,k));
   wake();
-  if (!quiet) { if (dye) burst(4); if (P.hapEvents) buzz([6,60,6,60,12], true); if (!panelOpen()) toast(name, 900); }
+  if (!quiet) { if (dye) burst(4); hEvent('mode'); if (!panelOpen()) toast(name, 900); }
 }
 
 let wakeLock = null;

@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+
+android {
+    namespace 'com.wheeler.fluid'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.wheeler.fluid'
+        minSdk 26
+        targetSdk 36
+        versionCode runNumber
+        versionName "1.${runNumber}"
+    }
+
+    // Fixed signing key kept in the repo so every build can update the installed app.
+    signingConfigs {
+        release {
+            storeFile file('../fluid.keystore')
+            storePassword 'fluidfluid'
+            keyAlias 'fluid'
+            keyPassword 'fluidfluid'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
