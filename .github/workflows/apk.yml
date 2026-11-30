@@ -32,7 +32,7 @@ jobs:
           gradle-version: '8.14.3'
 
       - name: Bundle the web page into the app
-        run: cp index.html android/app/src/main/assets/index.html
+        run: mkdir -p android/app/src/main/assets && cp index.html android/app/src/main/assets/index.html
 
       - name: Build APK
         working-directory: android
