@@ -513,6 +513,16 @@ function toggleFull() {
   } catch { toast('Fullscreen is not available here. On iPhone, add it to your home screen.', 3500); }
 }
 if (!fsSupported) $('bFull').hidden = true;
+/* Installed app: Android keeps the camera strip unless the page itself goes fullscreen,
+   which needs a tap. So go fullscreen on the first touch (and again after returning). */
+const isApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+if (isApp && fsSupported) {
+  const goFull = () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    try { const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl, {navigationUI:'hide'}); r && r.catch && r.catch(() => {}); } catch {}
+  };
+  window.addEventListener('pointerup', goFull, true);
+}
 
 $('bMenu').onclick = () => togglePanel();
 $('bFull').onclick = toggleFull;
