@@ -107,6 +107,7 @@ body.nocursor,body.nocursor canvas{cursor:none}
       <button id="aClear">Clear to black</button>
       <button id="aPause">Pause</button>
       <button id="aHide2">Hide all UI</button>
+      <button id="aVib" style="grid-column:1/-1">Test vibration</button>
     </div>
     <p class="hint" id="stats"></p>
     <p class="hint">Draw with mouse or fingers. Keys: H hide UI · F fullscreen · S settings · Space pause · C clear · B splats · 1–9 modes. With the UI hidden, long-press anywhere (or press H) to bring it back.</p>
@@ -562,6 +563,11 @@ if (isApp && fsSupported) {
 $('bMenu').onclick = () => togglePanel();
 $('bFull').onclick = toggleFull;
 $('bHide').onclick = hideUI; $('aHide2').onclick = hideUI;
+$('aVib').onclick = () => {
+  if (!canBuzz) return toast('No vibration support in this browser', 3000);
+  let ok; try { ok = navigator.vibrate([200, 120, 200]); } catch (e) { ok = 'error: ' + e.message; }
+  toast(ok === true ? 'Vibration sent. Nothing felt? Check phone vibration settings.' : 'Browser refused vibration (' + ok + ')', 4000);
+};
 $('aBurst').onclick = () => burst();
 $('aClear').onclick = clearAll;
 $('aPause').onclick = () => { P.paused = !P.paused; $('aPause').textContent = P.paused ? 'Resume' : 'Pause'; };
@@ -634,7 +640,7 @@ function updateStats() {
   if (!vel) return;
   $('o_dyeInfo').textContent = dye.w+'×'+dye.h;
   $('o_simInfo').textContent = vel.w+'×'+vel.h;
-  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
+  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · v4 · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
 }
 
 const modeHost = $('modes'); const modeNames = Object.keys(MODES);
