@@ -58,6 +58,28 @@ body.nocursor,body.nocursor canvas{cursor:none}
 #toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(20,20,26,.9);border:1px solid var(--line);color:var(--fg);padding:9px 14px;border-radius:20px;font-size:12.5px;z-index:9;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis}
 #toast.show{opacity:1}
 #err{position:fixed;inset:0;display:none;place-items:center;color:var(--fg);text-align:center;padding:24px}
+/* home screen: wordmark up top, actions within thumb reach; the live fluid shows through */
+#home{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;pointer-events:none;
+  padding:calc(env(safe-area-inset-top,0px) + 8vh) max(16px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box}
+#home > *{pointer-events:auto}
+#home .spacer{flex:1;pointer-events:none}
+.wordmark{margin:0;font-size:clamp(52px,15vw,112px);font-weight:200;letter-spacing:.34em;text-indent:.34em;color:#fff;line-height:1}
+.tag{margin:10px 0 0;color:var(--muted);font-size:12px;letter-spacing:.18em;text-transform:uppercase}
+#hPlay{width:min(320px,100%);padding:15px;border-radius:999px;border:0;background:#fff;color:#000;font:600 16px var(--font);letter-spacing:.04em;cursor:pointer}
+.home-modes{display:flex;gap:6px;overflow-x:auto;max-width:min(560px,100%);padding:14px 2px;scrollbar-width:none;touch-action:pan-x}
+.home-modes::-webkit-scrollbar{display:none}
+.home-modes button{flex:none;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.5);color:var(--fg);font:inherit;font-size:12.5px;cursor:pointer}
+.home-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(320px,100%)}
+.home-row button{padding:12px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.5);color:var(--fg);font:inherit;font-size:14px;cursor:pointer}
+#home button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body.at-home .fab{display:none}
+#wpModeSeg{display:grid;grid-template-columns:repeat(3,1fr)}
+.status{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:13px}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.status.on::before{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.btns button.primary{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+.panel p.body{color:var(--fg);font-size:12.5px;margin:0 0 10px;line-height:1.5}
+.panel a{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.panel,#ui,#toast{transition:none}}
 </style>
 </head>
@@ -66,7 +88,20 @@ body.nocursor,body.nocursor canvas{cursor:none}
 <canvas id="c"></canvas>
 
 <div id="ui">
+  <div id="home" hidden>
+    <h1 class="wordmark">Fluid</h1>
+    <p class="tag">True black · OLED</p>
+    <div class="spacer"></div>
+    <button id="hPlay">Play</button>
+    <div class="home-modes" id="hModes" aria-label="Start in a mode"></div>
+    <div class="home-row">
+      <button id="hWall">Wallpaper</button>
+      <button id="hSettings">Settings</button>
+    </div>
+  </div>
+
   <div class="fab">
+    <button id="bHome" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/></svg></button>
     <button id="bHide" title="Hide all UI (H)" aria-label="Hide all UI"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.8 9.8 0 0 1 12 5c5 0 9 5 9 7a8.6 8.6 0 0 1-2.4 3.4M6.3 6.6C4.2 8 3 10.4 3 12c0 2 4 7 9 7a9.6 9.6 0 0 0 4-.9"/></svg></button>
     <button id="bFull" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button id="bMenu" title="Settings (S)" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
@@ -118,6 +153,33 @@ body.nocursor,body.nocursor canvas{cursor:none}
     <p class="hint" id="stats"></p>
     <p class="hint">Draw with mouse or fingers. Keys: H hide UI · F fullscreen · S settings · Space pause · C clear · B splats · 1–9 modes. With the UI hidden, long-press anywhere (or press H) to bring it back.</p>
   </aside>
+
+  <aside class="panel" id="wallPanel" aria-label="Wallpaper">
+    <h2>Wallpaper</h2>
+    <div id="wpAndroid" hidden>
+      <p class="status" id="wpStatus"></p>
+      <div class="btns"><button id="wpSet" class="primary" style="grid-column:1/-1">Set as live wallpaper</button></div>
+      <div class="seg" id="wpPausedSeg" style="margin-top:8px"></div>
+      <h2>Mode</h2>
+      <div class="seg" id="wpModeSeg"></div>
+      <h2>Motion</h2>
+      <div class="seg" id="wpMotionSeg"></div>
+      <p class="hint" style="margin:0 0 8px">Touch only: swirls when you touch the home screen, then stops completely once it fades to black. Uses almost no battery. Slow drift: always moving, uses more.</p>
+      <div class="seg" id="wpSplashSeg"></div>
+      <div class="seg" id="wpHapticSeg"></div>
+      <h2>Battery &amp; quality</h2>
+      <div class="row" style="margin-bottom:2px"><label>Frame rate cap</label></div>
+      <div class="seg" id="wpFpsSeg"></div>
+      <div class="row" style="margin-bottom:2px"><label>Quality</label></div>
+      <div class="seg" id="wpQualitySeg"></div>
+      <div class="btns" style="margin-top:10px"><button id="wpRemove" style="grid-column:1/-1">Remove Fluid wallpaper</button></div>
+    </div>
+    <div id="wpOther" hidden><p class="body" id="wpOtherText"></p></div>
+    <h2>Still image</h2>
+    <div class="btns"><button id="wpSnap" style="grid-column:1/-1">Save this frame as an image</button></div>
+    <p class="hint" id="wpSnapHint"></p>
+    <div class="btns" style="margin-top:14px"><button id="wpClose" style="grid-column:1/-1">Done</button></div>
+  </aside>
 </div>
 <div id="toast"></div>
 <div id="err"></div>
@@ -155,7 +217,7 @@ if (!gl) gl = canvas.getContext('webgl', glParams) || canvas.getContext('experim
 if (!gl) return fail('WebGL is not available on this device or browser.');
 
 let halfType, supportLinear;
-if (isGL2) { gl.getExtension('EXT_color_buffer_float'); halfType = gl.HALF_FLOAT; supportLinear = true; }
+if (isGL2) { gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); halfType = gl.HALF_FLOAT; supportLinear = true; }
 else {
   const hf = gl.getExtension('OES_texture_half_float');
   if (!hf) return fail('This device cannot render floating-point textures, which the fluid needs.');
@@ -163,6 +225,7 @@ else {
   supportLinear = !!gl.getExtension('OES_texture_half_float_linear');
 }
 gl.clearColor(0,0,0,1);
+gl.disable(gl.DITHER);   /* no dither noise in the blacks */
 
 function renderable(internal, format, type) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -389,9 +452,21 @@ function burst(n) {
    Very short pulses feel like crisp ticks on a good linear motor, so strength is
    faked by pulse length and texture by how often the pulses come. */
 const canBuzz = typeof navigator.vibrate === 'function';
+/* iPhone Safari has no vibrate(), but toggling a native switch control gives a light system tick (iOS 18+). */
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let iosTick = null;
+if (!canBuzz && isIOS) {
+  const lab = document.createElement('label');
+  lab.setAttribute('aria-hidden', 'true');
+  lab.style.cssText = 'position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
+  lab.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+  document.body.appendChild(lab);
+  iosTick = () => { try { lab.click(); } catch {} };
+}
 let lastBuzz = 0;
 function buzz(pattern, force) {
-  if (!canBuzz || !P.haptics) return;
+  if (!P.haptics) return;
+  if (!canBuzz) { if (iosTick && force) iosTick(); return; }
   const now = performance.now();
   if (!force && now - lastBuzz < 18) return;
   lastBuzz = now;
@@ -490,6 +565,7 @@ canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, {x:e.clientX-r.left, y:e.clientY-r.top, px:e.clientX-r.left, py:e.clientY-r.top, moved:false, down:true, color:pickColor(), fresh:true});
   if (uiHidden) { lpStart = {x:e.clientX, y:e.clientY}; clearTimeout(lpTimer); lpTimer = setTimeout(() => { showUI(); lpStart = null; }, 750); }
   if (panelOpen() && !uiHidden) togglePanel(false);
+  if (wallOpen()) closeWall();
 });
 canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId);
@@ -724,7 +800,7 @@ if (NH) {
   addSeg('hapUsageSeg', [['media','Media'],['touch','Touch'],['alarm','Alarm']], 'hapUsage', () => { NH.setUsage(P.hapUsage); hapPreview(); });
   $('bFull').hidden = true;
 }
-if (!canBuzz) document.getElementById('hapSeg').insertAdjacentHTML('afterend', '<p class="hint" style="margin-top:0">This browser has no vibration support (iPhone and Firefox don’t).</p>');
+if (!canBuzz) document.getElementById('hapSeg').insertAdjacentHTML('afterend', (iosTick ? '<p class="hint" style="margin-top:0">iPhone: Safari only allows a light tick on touch and mode changes.</p>' : '<p class="hint" style="margin-top:0">This browser has no vibration support.</p>'));
 addSeg('dyeSeg', [[512,'512'],[1024,'1K'],[2048,'2K'],[0,'Native']], 'dyeRes', initFBOs);
 addSeg('simSeg', [[64,'64'],[128,'128'],[256,'256'],[512,'512']], 'simRes', initFBOs);
 
@@ -737,7 +813,7 @@ function updateStats() {
   if (!vel) return;
   $('o_dyeInfo').textContent = dye.w+'×'+dye.h;
   $('o_simInfo').textContent = vel.w+'×'+vel.h;
-  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · v6 · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
+  $('stats').textContent = `Drawing ${canvas.width}×${canvas.height} px · ${fps||'–'} fps · v7 · ${isGL2?'WebGL 2':'WebGL 1'}${supportLinear?'':' (manual filtering)'}`;
 }
 
 const modeHost = $('modes'); const modeNames = Object.keys(MODES);
@@ -775,12 +851,105 @@ window.addEventListener('mousemove', pokeCursor);
 
 function fail(msg) { const e = document.getElementById('err'); e.textContent = msg; e.style.display = 'grid'; }
 
+/* ---------- home screen ---------- */
+const AW = window.AndroidWallpaper || null;
+const homeEl = $('home'), wallPanel = $('wallPanel');
+let inHome = false, homePrevAuto = null;
+const refreshAllSegs = () => segs.forEach(([h, k]) => refreshSeg(h, k));
+function wallOpen() { return wallPanel.classList.contains('open'); }
+function closeWall() { wallPanel.classList.remove('open'); }
+function openWall() { togglePanel(false); updateWpStatus(); snapHint(); wallPanel.classList.add('open'); }
+function showHome() {
+  inHome = true; togglePanel(false); closeWall();
+  homeEl.hidden = false; document.body.classList.add('at-home');
+  if (homePrevAuto === null) homePrevAuto = P.auto;
+  P.auto = 'wander'; refreshAllSegs();
+}
+function play(mode) {
+  inHome = false; homeEl.hidden = true; document.body.classList.remove('at-home');
+  if (mode) { homePrevAuto = null; setMode(mode); }
+  else if (homePrevAuto !== null) { P.auto = homePrevAuto; homePrevAuto = null; refreshAllSegs(); }
+}
+modeNames.forEach(name => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => play(name); $('hModes').appendChild(b);
+});
+$('hPlay').onclick = () => play();
+$('hSettings').onclick = () => { play(); togglePanel(true); };
+$('hWall').onclick = openWall;
+$('wpClose').onclick = closeWall;
+$('bHome').onclick = showHome;
+$('bMenu').addEventListener('click', closeWall);
+
+/* ---------- wallpaper ---------- */
+Object.assign(P, {wpMode:'Classic', wpMotion:'touch', wpFps:60, wpQuality:'medium', wpSplash:true, wpHaptic:false, wpPaused:false});
+if (AW) { try { Object.assign(P, (JSON.parse(AW.load() || '{}').ui) || {}); } catch {} }
+function saveWP() {
+  if (!AW) return;
+  const ui = {wpMode:P.wpMode, wpMotion:P.wpMotion, wpFps:P.wpFps, wpQuality:P.wpQuality, wpSplash:P.wpSplash, wpHaptic:P.wpHaptic, wpPaused:P.wpPaused};
+  AW.save(JSON.stringify({ui, params:Object.assign({}, MODES[P.wpMode], {tintHue:P.tintHue}),
+    motion:P.wpMotion, fps:P.wpFps, quality:P.wpQuality, splash:P.wpSplash, haptic:P.wpHaptic, paused:P.wpPaused}));
+  updateWpStatus();
+}
+function updateWpStatus() {
+  if (!AW) return;
+  let active = false; try { active = AW.isActive(); } catch {}
+  const st = $('wpStatus');
+  st.classList.toggle('on', active && !P.wpPaused);
+  st.textContent = !active ? 'Fluid is not your wallpaper yet' : P.wpPaused ? 'Fluid wallpaper is paused (showing black)' : 'Fluid is your live wallpaper';
+  $('wpSet').textContent = active ? 'Open wallpaper preview' : 'Set as live wallpaper';
+  $('wpRemove').hidden = !active;
+}
+if (AW) {
+  $('wpAndroid').hidden = false;
+  addSeg('wpPausedSeg', [[false,'Wallpaper on'],[true,'Paused (black)']], 'wpPaused', saveWP);
+  addSeg('wpModeSeg', modeNames.map(n => [n, n === 'Kaleidoscope' ? 'Kaleido' : n]), 'wpMode', saveWP);
+  addSeg('wpMotionSeg', [['touch','Touch only'],['drift','Slow drift']], 'wpMotion', saveWP);
+  addSeg('wpSplashSeg', [[true,'Splash on unlock'],[false,'No splash']], 'wpSplash', saveWP);
+  addSeg('wpHapticSeg', [[false,'No haptics'],[true,'Tick on touch']], 'wpHaptic', saveWP);
+  addSeg('wpFpsSeg', [[30,'30'],[60,'60'],[120,'120']], 'wpFps', saveWP);
+  addSeg('wpQualitySeg', [['low','Low'],['medium','Medium'],['high','High']], 'wpQuality', saveWP);
+  $('wpSet').onclick = () => { saveWP(); AW.open(); };
+  let rmArmed = 0;
+  $('wpRemove').onclick = () => {
+    if (Date.now() - rmArmed > 3000) { rmArmed = Date.now(); $('wpRemove').textContent = 'Tap again to remove'; setTimeout(updateWpStatus, 3000); return; }
+    toast(AW.remove() ? 'Back to your phone’s default wallpaper' : 'Could not remove it. Change wallpaper in your phone settings.', 3500);
+    rmArmed = 0; updateWpStatus();
+  };
+  saveWP();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updateWpStatus(); });
+} else {
+  $('wpOther').hidden = false;
+  $('wpOtherText').innerHTML = isIOS
+    ? 'iPhone doesn’t let apps make live wallpapers. Save a frame below, then in Photos tap Share → Use as Wallpaper. Pick a moment with lots of black for the best look.'
+    : /Android/.test(navigator.userAgent)
+      ? 'A live wallpaper needs the Fluid Android app: <a href="https://github.com/wheelerfred813-alt/fluid/releases/latest/download/Fluid.apk" target="_blank" rel="noopener">download Fluid.apk</a>. Or save a frame below as a still wallpaper.'
+      : 'Save a frame below at your screen’s full resolution and set it as your background.';
+}
+const snapHint = () => { $('wpSnapHint').textContent = 'Saves just the fluid, without any buttons, at ' + canvas.width + '×' + canvas.height + ' px.'; };
+$('wpSnap').onclick = () => {
+  render();
+  if (AW) {
+    const ok = AW.saveImage(canvas.toDataURL('image/png').split(',')[1]);
+    return toast(ok ? 'Saved to Pictures/Fluid' : 'Could not save the image', 3000);
+  }
+  canvas.toBlob(async blob => {
+    if (!blob) return toast('Could not capture the image', 3000);
+    const file = new File([blob], 'fluid-wallpaper.png', {type:'image/png'});
+    try { if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file]}); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fluid-wallpaper.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Image saved', 2500);
+  }, 'image/png');
+};
+
 /* ---------- start ---------- */
 rs.value = P.renderScale; rs.oninput();
 it.value = P.iters; it.oninput();
 setMode('Classic', true);
 sizeCanvas(); initFBOs();
 { const h = P.haptics; P.haptics = 0; burst(8); P.haptics = h; }
+showHome();
 pokeCursor();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 })();

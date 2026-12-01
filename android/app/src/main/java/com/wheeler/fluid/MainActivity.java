@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         haptics = new Haptics(this);
         web.addJavascriptInterface(haptics, "AndroidHaptics");
+        web.addJavascriptInterface(new WallpaperBridge(this), "AndroidWallpaper");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
